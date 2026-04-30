@@ -1,0 +1,28 @@
+{
+  "machine": "AMD64 Windows",
+  "cpu": "AMD Ryzen Threadripper 7960X 24-Cores",
+  "snarkjs_version": "0.7.4",
+  "circom_version": "2.2.3",
+  "constraints": 18065,
+  "constraints_breakdown": {
+    "non_linear": 12138,
+    "linear": 5927
+  },
+  "wires": 18098,
+  "public_inputs": 6,
+  "private_inputs": 39,
+  "zkey_size_mb": 8.85,
+  "ptau_size_mb": 36.08,
+  "desktop_proof_gen_seconds": {
+    "mean": 0.837,
+    "stddev": 0.02,
+    "trials": 10
+  },
+  "desktop_verify_ms": {
+    "mean": 446.6,
+    "median": 443.0,
+    "rate_per_sec": 2,
+    "trials": 100
+  },
+  "note": "snarkjs CLI numbers (subprocess startup dominates verify); rapidsnark in a long-running process is ~5-10x faster on the crypto path AND avoids per-call startup. Mobile (E1) is typically 2-5x slower than desktop on proof gen."
+}
