@@ -15,3 +15,10 @@ from this master per the formulas in each module's docstring. Reproducing
 the paper's exact numbers requires numpy<2.0.
 
 When making changes: run `make test && make sim-quick` before committing.
+
+## Measured artifact sizes (validated 2026-04-30)
+- R1CS constraints: 18,065 (12,138 non-linear + 5,927 linear)
+- Wires: 18,098 / public inputs: 6 / private inputs: 39
+- powersOfTau28_hez_final_15.ptau: 36.08 MB (Powers of Tau Ok!)
+- report_final.zkey: 8.85 MB (ZKey Ok!) - within paper §4 prediction [7, 10] MB
+- verification_key.json: 3.8 KB
