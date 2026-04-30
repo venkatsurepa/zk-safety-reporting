@@ -26,14 +26,25 @@ pytest tests/ -v                        # run unit + figure tests
 
 ## What's reproduced
 
-| Experiment | Validates                          | Status                |
-|------------|------------------------------------|-----------------------|
-| E3         | Sybil crossover (Prop 10)          | PASS                  |
-| E4         | Convergence rate (Lemma 13)        | PASS                  |
-| E5         | DP-ZK gap (§5.5)                   | PASS                  |
-| E6         | Multi-epoch invariance (Prop 11)   | PASS                  |
-| E1         | Mobile proof gen                   | requires hardware     |
-| E2         | Server throughput                  | requires AWS          |
+| Experiment | Validates | Status |
+|---|---|---|
+| E3 | Sybil crossover (Prop 10) | ✅ simulation, R=1000 |
+| E4 | Convergence rate (Lemma 13) | ✅ simulation, R=1000 |
+| E5 | DP-ZK gap (§5.5) | ✅ simulation, R=1000 |
+| E6 | Multi-epoch invariance (Prop 11) | ✅ simulation, R=1000 |
+| Stage 1 | Constraint count, .zkey size, desktop proof gen | ✅ measured |
+| E1 | Mobile proof gen (iPhone/Pixel) | ⏳ requires mobile dev |
+| E2 | Server throughput (AWS c7i.2xlarge) | ⏳ requires AWS |
+
+## Stage 1 measurements
+
+| Quantity | Predicted | Measured |
+|---|---|---|
+| R1CS constraints | ~15K | **18,065** (12,138 non-linear, 5,927 linear) |
+| report_final.zkey size | 7-10 MB | **8.85 MB** (9,274,871 bytes) |
+| Desktop proof gen | not stated | **0.84 ± 0.02 s** (Threadripper 7960X, snarkjs CLI) |
+
+Toolchain: Circom 2.2.3, snarkjs 0.7.4, circomlib 2.0.5, `@zk-kit/circuits` with `BinaryMerkleRoot` depth 16. Note: the off-chain accumulator must use the always-hash convention, **NOT** `@zk-kit/lean-imt` (which collapses zero subtrees and produces incompatible roots — see `circuits/README.md` for the manual sparse-tree builder).
 
 ## Measured results (R = 1000, master seed = 42, numpy 1.26.4)
 
