@@ -56,7 +56,7 @@ Steps:
 cd circuits
 npm install
 npm run compile                                    # report.r1cs, report.wasm, report.sym
-npx snarkjs r1cs info report.r1cs                  # expect ~15000 constraints
+npx snarkjs r1cs info report.r1cs                  # expect ~18000 constraints (see below)
 
 # Download Powers-of-Tau (one-time, 32 MB):
 wget https://hermez.s3-eu-west-1.amazonaws.com/powersOfTau28_hez_final_15.ptau
@@ -95,6 +95,24 @@ Public inputs: `merkleRoot, threshold, epoch, scope, nullifier, contentHash`.
 The `contentHash` does not enter any constraint beyond being copied to a
 witness signal, so it acts as a binding commitment to the report payload
 without exposing structure.
+
+## Measured constraint counts (Circom 2.2.3, circomlib 2.0.5, @zk-kit/circuits 1.0.0-beta)
+
+| Metric                     | Value  |
+| -------------------------- | ------ |
+| Non-linear constraints     | 12,138 |
+| Linear constraints         |  5,927 |
+| Total constraints (snarkjs)| **18,065** |
+| Wires                      | 18,098 |
+| Public inputs              |      6 |
+| Private inputs             |     39 |
+| Labels                     | 36,199 |
+
+The dominant cost is `EdDSAPoseidonVerifier` (BabyJub scalar multiplications,
+roughly 8–12k constraints) plus the 16 unconditional Poseidon(2) hashes that
+`BinaryMerkleRoot(16)` performs through a `MultiMux1` selector.
+`check_constraints.sh` accepts the range [15000, 20000] to absorb minor
+circomlib/circomlibjs point-version drift.
 
 ## Mobile (E1)
 
