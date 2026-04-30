@@ -10,11 +10,9 @@
 
 const fs = require("fs");
 const path = require("path");
-const { LeanIMT } = require("@zk-kit/lean-imt");
 const circomlibjs = require("circomlibjs");
 
 const TREE_DEPTH = 16;
-const NUM_LEAVES = 1 << TREE_DEPTH; // 65536
 
 async function main() {
     const poseidon = await circomlibjs.buildPoseidon();
@@ -30,20 +28,30 @@ async function main() {
     const sk = BigInt("0x" + skBytes.toString("hex"));
     const commit = toBig(poseidon([sk]));
 
-    // 2. Build a 16-level LeanIMT with commit at index 0, zeros elsewhere.
-    const leaves = new Array(NUM_LEAVES).fill(0n);
-    leaves[0] = commit;
-    const tree = new LeanIMT(hash2, leaves);
-    const proof = tree.generateProof(0);
-    const merkleRoot = proof.root;
+    // 2. Membership path for the single leaf at index 0.
+    //
+    //    The circuit (BinaryMerkleRoot from @zk-kit/circuits) ALWAYS hashes
+    //    both children at every level. The natural off-chain pair is
+    //    @zk-kit/lean-imt, but its "lean" optimization collapses any
+    //    all-zero right subtree upward (root == leaf when all other leaves
+    //    are 0) which contradicts BinaryMerkleRoot's always-hash convention.
+    //
+    //    Instead, we precompute the zero-subtree hashes
+    //        zh[0] = 0
+    //        zh[i] = Poseidon(zh[i-1], zh[i-1])   for i >= 1
+    //    and use zh[0..TREE_DEPTH-1] as the path siblings for leaf 0.
+    //    All path indices are 0 (leaf 0 is always a left child).
+    const zh = new Array(TREE_DEPTH).fill(0n);
+    for (let i = 1; i < TREE_DEPTH; i++) zh[i] = hash2(zh[i - 1], zh[i - 1]);
 
-    // LeanIMT proof.siblings has length = tree.depth (variable).
-    // BinaryMerkleRoot(MAX_DEPTH) expects fixed-length arrays; pad with 0.
-    const pathSiblings = new Array(TREE_DEPTH).fill(0n);
+    const pathSiblings = zh.slice(0, TREE_DEPTH);
     const pathIndices = new Array(TREE_DEPTH).fill(0n);
-    for (let i = 0; i < proof.siblings.length; i++) {
-        pathSiblings[i] = proof.siblings[i];
-        pathIndices[i] = BigInt((proof.index >> i) & 1);
+
+    // Recompute the merkle root by walking up the path; this is exactly
+    // what BinaryMerkleRoot will recompute inside the circuit.
+    let merkleRoot = commit;
+    for (let i = 0; i < TREE_DEPTH; i++) {
+        merkleRoot = hash2(merkleRoot, pathSiblings[i]);
     }
 
     // 3. Threshold (public) — example values; replace with paper's per-cell t.
