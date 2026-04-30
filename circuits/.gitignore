@@ -1,4 +1,5 @@
 node_modules/
+report_js/
 *.r1cs
 *.wasm
 *.sym
