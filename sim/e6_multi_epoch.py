@@ -38,8 +38,10 @@ def predicted_NM() -> float:
     return R_BRACKET ** GAMMA
 
 
-def _fraction_flipped(N: int, T: int, sigma_T: float, R: int) -> float:
-    _ = np.random.default_rng(seed=42 + N + T)
+def _fraction_flipped(
+    N: int, T: int, sigma_T: float, R: int, seed: int = 42
+) -> float:
+    _ = np.random.default_rng(seed=seed + N + T)
     sybil_weight = (1.0 / R_BRACKET) ** GAMMA
     flipped = 0
     for _ in range(R):
@@ -53,12 +55,14 @@ def _fraction_flipped(N: int, T: int, sigma_T: float, R: int) -> float:
     return flipped / R
 
 
-def empirical_NM(T: int, R: int) -> tuple[float, dict[int, float], float]:
+def empirical_NM(
+    T: int, R: int, seed: int = 42
+) -> tuple[float, dict[int, float], float]:
     """Empirical N*/M for a single T via 21-point grid + linear interpolation."""
     sigma_T = kernel_mass(T)
     pred_N = M * predicted_NM()
     Ngrid = [int(round(x)) for x in np.linspace(0.5 * pred_N, 1.5 * pred_N, GRID_POINTS)]
-    fractions = {N: _fraction_flipped(N, T, sigma_T, R) for N in Ngrid}
+    fractions = {N: _fraction_flipped(N, T, sigma_T, R, seed=seed) for N in Ngrid}
 
     emp_N: float | None = None
     for i, N in enumerate(Ngrid):
@@ -85,16 +89,16 @@ def empirical_NM(T: int, R: int) -> tuple[float, dict[int, float], float]:
     return emp_N / M, fractions, sigma_T
 
 
-def run(R: int = R_DEFAULT, quick: bool = False) -> dict:
-    """Run E6 across all T values and return invariance statistics."""
-    if quick:
-        R = max(1, R // 10)
+def run(
+    R: int = R_DEFAULT, out_dir: str | None = None, seed: int = 42
+) -> dict:
+    """Run E6 across all T values; optionally write e6.json into out_dir."""
     pred_NM = predicted_NM()
     NM_per_T: dict[int, float] = {}
     sigma_per_T: dict[int, float] = {}
     fractions_per_T: dict[int, dict[int, float]] = {}
     for T in T_GRID:
-        emp_NM, fractions, sigma_T = empirical_NM(T, R)
+        emp_NM, fractions, sigma_T = empirical_NM(T, R, seed=seed)
         NM_per_T[T] = emp_NM
         sigma_per_T[T] = sigma_T
         fractions_per_T[T] = fractions
@@ -105,8 +109,9 @@ def run(R: int = R_DEFAULT, quick: bool = False) -> dict:
     NM_max = float(np.max(values))
     range_over_mean = (NM_max - NM_min) / NM_mean if NM_mean else 0.0
 
-    return {
+    payload = {
         "R": R,
+        "seed": seed,
         "K": K,
         "M": M,
         "r": R_BRACKET,
@@ -122,11 +127,18 @@ def run(R: int = R_DEFAULT, quick: bool = False) -> dict:
         "NM_mean": NM_mean,
         "range_over_mean": range_over_mean,
     }
+    if out_dir is not None:
+        out_path = Path(out_dir) / "e6.json"
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        with out_path.open("w") as fh:
+            json.dump(to_serializable(payload), fh, indent=2)
+    return payload
 
 
-def _to_serializable(payload: dict) -> dict:
+def to_serializable(payload: dict) -> dict:
     return {
         "R": payload["R"],
+        "seed": payload.get("seed", 42),
         "K": payload["K"],
         "M": payload["M"],
         "r": payload["r"],
@@ -164,13 +176,10 @@ def _print_table_and_verdict(payload: dict) -> bool:
 
 
 def main() -> int:
-    payload = run(R_DEFAULT)
-    out_path = Path(__file__).parent / "results" / "e6.json"
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    with out_path.open("w") as fh:
-        json.dump(_to_serializable(payload), fh, indent=2)
+    out_dir = str(Path(__file__).parent / "results")
+    payload = run(R_DEFAULT, out_dir=out_dir, seed=42)
     ok = _print_table_and_verdict(payload)
-    print(f"\nWrote {out_path}")
+    print(f"\nWrote {Path(out_dir) / 'e6.json'}")
     return 0 if ok else 1
 
 

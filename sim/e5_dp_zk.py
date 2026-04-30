@@ -34,10 +34,10 @@ def predicted_gap(eps: float) -> float:
     return 2.0 * N / ((eps ** 2) * ((K + N) ** 2))
 
 
-def empirical(eps: float, R: int) -> tuple[float, float, float]:
+def empirical(eps: float, R: int, seed: int = 42) -> tuple[float, float, float]:
     """Returns (mean B_ZK, mean B_DP, gap = B_DP - B_ZK) for a single eps."""
     ei = EPS_GRID.index(eps)
-    rng = np.random.default_rng(seed=42 + ei)
+    rng = np.random.default_rng(seed=seed + ei)
     prior = np.ones(K)
     briers_zk: list[float] = []
     briers_dp: list[float] = []
@@ -62,13 +62,13 @@ def empirical(eps: float, R: int) -> tuple[float, float, float]:
     return mean_zk, mean_dp, mean_dp - mean_zk
 
 
-def run(R: int = R_DEFAULT, quick: bool = False) -> dict:
-    """Run E5 across all eps values."""
-    if quick:
-        R = max(1, R // 10)
+def run(
+    R: int = R_DEFAULT, out_dir: str | None = None, seed: int = 42
+) -> dict:
+    """Run E5 across all eps values; optionally write e5.json into out_dir."""
     results: dict[float, dict] = {}
     for eps in EPS_GRID:
-        b_zk, b_dp, gap = empirical(eps, R)
+        b_zk, b_dp, gap = empirical(eps, R, seed=seed)
         pred = predicted_gap(eps)
         results[eps] = {
             "B_ZK": b_zk,
@@ -77,19 +77,27 @@ def run(R: int = R_DEFAULT, quick: bool = False) -> dict:
             "pred": pred,
             "ratio": gap / pred,
         }
-    return {
+    payload = {
         "R": R,
+        "seed": seed,
         "K": K,
         "n": N,
         "alpha_min": ALPHA_MIN,
         "eps_grid": list(EPS_GRID),
         "results": results,
     }
+    if out_dir is not None:
+        out_path = Path(out_dir) / "e5.json"
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        with out_path.open("w") as fh:
+            json.dump(to_serializable(payload), fh, indent=2)
+    return payload
 
 
-def _to_serializable(payload: dict) -> dict:
+def to_serializable(payload: dict) -> dict:
     return {
         "R": payload["R"],
+        "seed": payload.get("seed", 42),
         "K": payload["K"],
         "n": payload["n"],
         "alpha_min": payload["alpha_min"],
@@ -127,13 +135,10 @@ def _print_table_and_verdict(payload: dict) -> bool:
 
 
 def main() -> int:
-    payload = run(R_DEFAULT)
-    out_path = Path(__file__).parent / "results" / "e5.json"
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    with out_path.open("w") as fh:
-        json.dump(_to_serializable(payload), fh, indent=2)
+    out_dir = str(Path(__file__).parent / "results")
+    payload = run(R_DEFAULT, out_dir=out_dir, seed=42)
     ok = _print_table_and_verdict(payload)
-    print(f"\nWrote {out_path}")
+    print(f"\nWrote {Path(out_dir) / 'e5.json'}")
     return 0 if ok else 1
 
 

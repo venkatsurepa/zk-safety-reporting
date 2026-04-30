@@ -8,14 +8,20 @@ Posterior Updating" (preprint, April 2026).
 
 ```
 pip install -e .[dev]
-make sim         # ~3 minutes
+make sim         # full run, ~3 minutes
+make sim-quick   # smoke run, ~10 seconds
+make figures     # regenerate the three PNG figures
+make test        # run the full unit + figure test suite
 ```
 
 ## Quickstart (Windows or no make)
 
 ```
 pip install -e .[dev]
-python -m sim.validate_all
+python -m sim.validate_all              # full run, ~3 minutes
+python -m sim.validate_all --quick      # smoke run, ~10 seconds
+python -m sim.figures                   # regenerate PNGs
+pytest tests/ -v                        # run unit + figure tests
 ```
 
 ## What's reproduced

@@ -40,11 +40,11 @@ def predicted_brier(scenario: str, n: int) -> float:
     return ASYMP_FACTOR / (N_EFF_RATIOS[scenario] * n)
 
 
-def measured_brier(scenario: str, n: int, R: int) -> float:
+def measured_brier(scenario: str, n: int, R: int, seed: int = 42) -> float:
     """Mean Brier over R replicates at (scenario, n) using the spec'd seed."""
     scenario_idx = SCENARIOS.index(scenario)
     n_idx = N_GRID.index(n)
-    rng = np.random.default_rng(seed=42 + 1000 * scenario_idx + n_idx)
+    rng = np.random.default_rng(seed=seed + 1000 * scenario_idx + n_idx)
     prior = np.ones(K)
     briers = np.empty(R, dtype=float)
     for r in range(R):
@@ -62,16 +62,16 @@ def measured_brier(scenario: str, n: int, R: int) -> float:
     return float(briers.mean())
 
 
-def run(R: int = R_DEFAULT, quick: bool = False) -> dict:
-    """Run E4 across all scenarios and n values."""
-    if quick:
-        R = max(1, R // 10)
+def run(
+    R: int = R_DEFAULT, out_dir: str | None = None, seed: int = 42
+) -> dict:
+    """Run E4 across all scenarios and n; optionally write e4.json into out_dir."""
     results: dict[str, dict] = {}
     for scenario in SCENARIOS:
         n_data: dict[int, dict] = {}
         for n in N_GRID:
             pred = predicted_brier(scenario, n)
-            meas = measured_brier(scenario, n, R)
+            meas = measured_brier(scenario, n, R, seed=seed)
             n_data[n] = {
                 "pred_brier": pred,
                 "meas_brier": meas,
@@ -81,17 +81,24 @@ def run(R: int = R_DEFAULT, quick: bool = False) -> dict:
             "n_eff_ratio": N_EFF_RATIOS[scenario],
             "n_data": n_data,
         }
-    return {
+    payload = {
         "R": R,
+        "seed": seed,
         "K": K,
         "asymp_factor": ASYMP_FACTOR,
         "n_grid": list(N_GRID),
         "scenarios": list(SCENARIOS),
         "results": results,
     }
+    if out_dir is not None:
+        out_path = Path(out_dir) / "e4.json"
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        with out_path.open("w") as fh:
+            json.dump(to_serializable(payload), fh, indent=2)
+    return payload
 
 
-def _to_serializable(payload: dict) -> dict:
+def to_serializable(payload: dict) -> dict:
     out_results: dict[str, dict] = {}
     for scenario, r in payload["results"].items():
         out_results[scenario] = {
@@ -100,6 +107,7 @@ def _to_serializable(payload: dict) -> dict:
         }
     return {
         "R": payload["R"],
+        "seed": payload.get("seed", 42),
         "K": payload["K"],
         "asymp_factor": payload["asymp_factor"],
         "n_grid": payload["n_grid"],
@@ -140,14 +148,11 @@ def _print_verdict_table(payload: dict) -> bool:
 
 
 def main() -> int:
-    payload = run(R_DEFAULT)
-    out_path = Path(__file__).parent / "results" / "e4.json"
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    with out_path.open("w") as fh:
-        json.dump(_to_serializable(payload), fh, indent=2)
+    out_dir = str(Path(__file__).parent / "results")
+    payload = run(R_DEFAULT, out_dir=out_dir, seed=42)
     _print_full_table(payload)
     ok = _print_verdict_table(payload)
-    print(f"\nWrote {out_path}")
+    print(f"\nWrote {Path(out_dir) / 'e4.json'}")
     return 0 if ok else 1
 
 

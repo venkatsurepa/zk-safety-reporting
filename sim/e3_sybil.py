@@ -35,10 +35,10 @@ def predicted_crossover(gamma: float) -> float:
     return R_BRACKET ** gamma
 
 
-def _fraction_flipped(gamma: float, N: int, R: int) -> float:
+def _fraction_flipped(gamma: float, N: int, R: int, seed: int = 42) -> float:
     """Per-(gamma, N) fraction of replicates where alpha_adv > alpha_hon."""
     # rng kept for spec parity; the inner update is deterministic.
-    _ = np.random.default_rng(seed=42 + N + int(gamma * 1000))
+    _ = np.random.default_rng(seed=seed + N + int(gamma * 1000))
     sybil_weight = (1.0 / R_BRACKET) ** gamma
     flipped = 0
     for _ in range(R):
@@ -50,11 +50,13 @@ def _fraction_flipped(gamma: float, N: int, R: int) -> float:
     return flipped / R
 
 
-def empirical_crossover(gamma: float, R: int) -> tuple[float, dict[int, float]]:
+def empirical_crossover(
+    gamma: float, R: int, seed: int = 42
+) -> tuple[float, dict[int, float]]:
     """Empirical N*/M via linear interpolation across the 21-point grid."""
     pred_N = M * predicted_crossover(gamma)
     Ngrid = [int(round(x)) for x in np.linspace(0.5 * pred_N, 1.5 * pred_N, GRID_POINTS)]
-    fractions = {N: _fraction_flipped(gamma, N, R) for N in Ngrid}
+    fractions = {N: _fraction_flipped(gamma, N, R, seed=seed) for N in Ngrid}
 
     emp_N: float | None = None
     for i, N in enumerate(Ngrid):
@@ -83,24 +85,30 @@ def empirical_crossover(gamma: float, R: int) -> tuple[float, dict[int, float]]:
     return emp_N / M, fractions
 
 
-def run(R: int = R_DEFAULT, quick: bool = False) -> dict:
-    """Run E3 across all gamma values and return the full result payload."""
-    if quick:
-        R = max(1, R // 10)
+def run(
+    R: int = R_DEFAULT, out_dir: str | None = None, seed: int = 42
+) -> dict:
+    """Run E3 across all gamma values; optionally write e3.json into out_dir."""
     results: dict[float, dict] = {}
     for gamma in GAMMAS:
         pred_NM = predicted_crossover(gamma)
-        emp_NM, fractions = empirical_crossover(gamma, R)
+        emp_NM, fractions = empirical_crossover(gamma, R, seed=seed)
         results[gamma] = {
             "pred_NM": pred_NM,
             "emp_NM": emp_NM,
             "ratio": emp_NM / pred_NM,
             "fractions": fractions,
         }
-    return {"R": R, "results": results}
+    payload = {"R": R, "seed": seed, "results": results}
+    if out_dir is not None:
+        out_path = Path(out_dir) / "e3.json"
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        with out_path.open("w") as fh:
+            json.dump(to_serializable(payload), fh, indent=2)
+    return payload
 
 
-def _to_serializable(payload: dict) -> dict:
+def to_serializable(payload: dict) -> dict:
     out_results = {}
     for gamma, r in payload["results"].items():
         out_results[str(gamma)] = {
@@ -109,7 +117,11 @@ def _to_serializable(payload: dict) -> dict:
             "ratio": r["ratio"],
             "fractions": {str(N): f for N, f in r["fractions"].items()},
         }
-    return {"R": payload["R"], "results": out_results}
+    return {
+        "R": payload["R"],
+        "seed": payload.get("seed", 42),
+        "results": out_results,
+    }
 
 
 def _print_table_and_verdict(payload: dict) -> bool:
@@ -127,13 +139,10 @@ def _print_table_and_verdict(payload: dict) -> bool:
 
 
 def main() -> int:
-    payload = run(R_DEFAULT)
-    out_path = Path(__file__).parent / "results" / "e3.json"
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    with out_path.open("w") as fh:
-        json.dump(_to_serializable(payload), fh, indent=2)
+    out_dir = str(Path(__file__).parent / "results")
+    payload = run(R_DEFAULT, out_dir=out_dir, seed=42)
     ok = _print_table_and_verdict(payload)
-    print(f"\nWrote {out_path}")
+    print(f"\nWrote {Path(out_dir) / 'e3.json'}")
     return 0 if ok else 1
 
 
