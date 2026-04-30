@@ -1,0 +1,10 @@
+node_modules/
+*.r1cs
+*.wasm
+*.sym
+*.zkey
+*.ptau
+proof.json
+public.json
+verification_key.json
+test_inputs.json
