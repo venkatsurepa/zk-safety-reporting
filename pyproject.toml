@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "zk-safety-reporting"
+version = "0.1.0"
+description = "Reproducibility repo for E3-E6 simulations of the ZK Safety Reporting paper (April 2026 preprint)."
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.11"
+dependencies = [
+    "numpy>=1.26,<2.0",
+    "scipy>=1.11,<2.0",
+    "matplotlib>=3.8,<4.0",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0", "pytest-cov"]
+
+[tool.setuptools]
+packages = ["sim"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
