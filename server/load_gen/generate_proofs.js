@@ -26,12 +26,57 @@ const path = require("path");
 const crypto = require("crypto");
 
 const snarkjs = require("snarkjs");
-const { LeanIMT } = require("@zk-kit/lean-imt");
 const circomlibjs = require("circomlibjs");
 
 const TREE_DEPTH = 16;
-const NUM_LEAVES = 1 << TREE_DEPTH; // 65536
 const APP_ID = 1n;
+
+/**
+ * Sparse binary Merkle tree (always-hash convention) matching @zk-kit/circuits'
+ * BinaryMerkleRoot. We do NOT use @zk-kit/lean-imt here: its lean optimization
+ * collapses all-zero subtrees upward, so the off-chain root no longer matches
+ * what BinaryMerkleRoot recomputes on-chain (witness fails at mem.out === merkleRoot).
+ *
+ * Layout: leaves at indices 0..N-1 are real commits; the remaining
+ * 2^TREE_DEPTH - N leaves are implicitly 0. Internal nodes whose entire
+ * subtree is zero are filled with precomputed zero-subtree hashes
+ *     zh[0] = 0
+ *     zh[k] = Poseidon(zh[k-1], zh[k-1])   for k >= 1
+ */
+function buildSparseTree(leaves, depth, hash2) {
+    const zh = [0n];
+    for (let k = 1; k <= depth; k++) zh.push(hash2(zh[k - 1], zh[k - 1]));
+
+    const layers = [leaves.slice()];
+    for (let k = 0; k < depth; k++) {
+        const cur = layers[k];
+        const next = [];
+        for (let i = 0; i < cur.length; i += 2) {
+            const left = cur[i];
+            const right = i + 1 < cur.length ? cur[i + 1] : zh[k];
+            next.push(hash2(left, right));
+        }
+        if (next.length === 0) next.push(zh[k + 1]);
+        layers.push(next);
+    }
+
+    const root = layers[depth][0];
+
+    function getPath(idx) {
+        const siblings = new Array(depth).fill(0n);
+        const indices = new Array(depth).fill(0n);
+        let pos = idx;
+        for (let k = 0; k < depth; k++) {
+            const sibPos = pos ^ 1;
+            siblings[k] = sibPos < layers[k].length ? layers[k][sibPos] : zh[k];
+            indices[k] = BigInt(pos & 1);
+            pos = pos >> 1;
+        }
+        return { siblings, indices };
+    }
+
+    return { root, getPath };
+}
 
 async function main() {
     const N = parseInt(process.env.N || "1000", 10);
@@ -66,11 +111,9 @@ async function main() {
         commits[i] = toBig(poseidon([sk]));
     }
 
-    // 2. Build a single 16-level tree with all N commits at indices 0..N-1.
-    const leaves = new Array(NUM_LEAVES).fill(0n);
-    for (let i = 0; i < N; i++) leaves[i] = commits[i];
-    console.error(`building LeanIMT over ${NUM_LEAVES} leaves (this is slow)...`);
-    const tree = new LeanIMT(hash2, leaves);
+    // 2. Build a single 16-level sparse Merkle tree with N commits at indices 0..N-1.
+    console.error(`building sparse tree over ${N} non-zero leaves (depth ${TREE_DEPTH})...`);
+    const tree = buildSparseTree(commits, TREE_DEPTH, hash2);
     const merkleRoot = tree.root;
 
     // 3. One trusted attester for all proofs.
@@ -82,13 +125,7 @@ async function main() {
     const threshold = 50n;
 
     for (let i = 0; i < N; i++) {
-        const proofObj = tree.generateProof(i);
-        const pathSiblings = new Array(TREE_DEPTH).fill(0n);
-        const pathIndices = new Array(TREE_DEPTH).fill(0n);
-        for (let j = 0; j < proofObj.siblings.length; j++) {
-            pathSiblings[j] = proofObj.siblings[j];
-            pathIndices[j] = BigInt((proofObj.index >> j) & 1);
-        }
+        const { siblings: pathSiblings, indices: pathIndices } = tree.getPath(i);
 
         const cellId = BigInt(100000 + i);
         const epoch = 7n;
